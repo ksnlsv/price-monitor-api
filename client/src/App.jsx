@@ -10,6 +10,7 @@ import { SettingsView } from './views/SettingsView';
 import { fetchProducts, createProduct, updateProduct, deleteProduct } from './api';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { AuthModal } from './components/AuthModal';
+import io from 'socket.io-client';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -24,6 +25,7 @@ export default function App() {
       localStorage.setItem('token', testToken);
     }
   }, []);
+
 
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -137,6 +139,50 @@ export default function App() {
       toast.error('Ошибка при сохранении на сервере');
     }
   };
+
+  // Подключение к WebSocket серверу
+  useEffect(() => {
+    const socket = io('http://localhost:3000');
+
+    socket.on('connect', () => {
+      console.log('Успешное подключение к WebSocket серверу!');
+    });
+
+    // Получение real-time уведомлений от сервера
+    socket.on('notification', (newNotif) => {
+      console.log('Пришло уведомление по сокету:', newNotif);
+      
+      toast(newNotif.title, {
+        description: newNotif.description,
+        duration: 5000,
+      });
+      
+      // 1. Добавляем уведомление в колокольчик
+      setNotifications(prev => [
+        { id: Date.now().toString(), ...newNotif, read: false },
+        ...prev
+      ]);
+
+      // 2. АВТОМАТИЧЕСКИ ОБНОВЛЯЕМ СПИСОК ТОВАРОВ БЕЗ ПЕРЕЗАГРУЗКИ СТРАНИЦЫ!
+      loadProducts();
+    });
+
+    // Получение истории уведомлений из MongoDB при старте
+    socket.on('init_history', (history) => {
+      setNotifications(history.map(item => ({
+        id: item._id,
+        title: item.title,
+        description: item.description,
+        time: item.time,
+        read: true
+      })));
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [loadProducts]);
+
 
   // 2. УДАЛЕНИЕ (DELETE) с Оптимистичным обновлением
   const handleDeleteProduct = async (id) => {

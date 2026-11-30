@@ -38,15 +38,24 @@ const productController = {
 
   create: async (req, res, next) => {
     try {
-      const { title, price, category, url, image, status } = req.body;
+      const { title, price, category } = req.body;
       const newProduct = await Product.create({
         title,
         price,
-        category: category || 'Электроника',
-        url,
-        image,
-        status: status || 'активен'
+        category: category || 'general'
       });
+
+      // ---> ДОБАВЛЯЕМ РАССЫЛКУ ЧЕРЕЗ WEBSOCKET <---
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('notification', {
+          title: '🔥 Обнаружен новый товар!',
+          description: `Парсер добавил позицию: "${title}" по цене ${price} ₽`,
+          time: new Date().toLocaleTimeString()
+        });
+      }
+      // ---------------------------------------------
+
       res.status(201).json(newProduct);
     } catch (error) {
       next(error);
